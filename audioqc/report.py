@@ -3,16 +3,17 @@ Report Generator Module for AudioQC
 Handles PDF report generation with all analysis results
 """
 
-from version import __version__, __full_name__
+from datetime import datetime
+
 import numpy as np
 import matplotlib
-matplotlib.use('Agg')  # Use non-interactive backend to prevent GUI threading issues
-import matplotlib.pyplot as plt
-from matplotlib.gridspec import GridSpec
-from matplotlib.backends.backend_pdf import PdfPages
-import matplotlib as mpl
-import matplotlib.patches as mpatches
-from datetime import datetime
+
+matplotlib.use('Agg')  # non-interactive backend: safe in worker threads and frozen apps
+import matplotlib.pyplot as plt  # noqa: E402
+from matplotlib.gridspec import GridSpec  # noqa: E402
+import matplotlib.patches as mpatches  # noqa: E402
+
+from .version import __full_name__  # noqa: E402
 
 class ReportGenerator:
     """Professional PDF report generator"""
@@ -42,8 +43,9 @@ class ReportGenerator:
         self.metadata = data['metadata']
         self.dpi = data['dpi']
         
-        # Store analysis date for consistent footer
-        self.analysis_date = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+        # Analysis date shown in every footer (same instant as the measurements)
+        analysis_date = data.get('analysis_date') or datetime.now()
+        self.analysis_date = analysis_date.strftime('%Y-%m-%d %H:%M:%S')
         
         # Color scheme
         self.color_scheme = {
@@ -101,19 +103,6 @@ class ReportGenerator:
 
         return figures
     
-    def save_pdf(self, out_path="AudioQC_Report.pdf"):
-        # lock page size and prevent auto-cropping
-        mpl.rcParams['savefig.bbox'] = 'standard'          # NOT 'tight'
-        mpl.rcParams['figure.constrained_layout.use'] = False
-        mpl.rcParams['savefig.pad_inches'] = 0.25
-
-        figs = self.create_all_pages()
-        with PdfPages(out_path) as pdf:
-            for fig in figs:
-                fig.set_size_inches(8.27, 11.69)           # A4 portrait
-                pdf.savefig(fig, bbox_inches=None)         # keep full page
-                plt.close(fig)
-
     def _fmt_row(self, label, value, unit="", vfmt="{:.1f}"):
         """Format a measurement row with proper alignment"""
         label_width = 34  # Width for label column
@@ -159,11 +148,16 @@ class ReportGenerator:
                                         linewidth=2)
         ax_info.add_patch(info_rect)
         
-        info_text = f"""File: {self.filename}
-    SHA256: {self.file_hash}
-    Format: {self.metadata.get('format', 'Unknown')} | Channels: {self.metadata.get('channels', 1)}
-    Sample Rate: {self.sr} Hz | Duration: {self.format_time(self.duration)}
-    Size: {self.file_size:.2f} MB | Bit Depth: {self.metadata.get('bit_depth', 'Unknown')}"""
+        bit_depth = self.metadata.get('bit_depth')
+        codec = self.metadata.get('codec') or 'Unknown'
+        info_text = "\n".join([
+            f"File: {self.filename}",
+            f"SHA256: {self.file_hash}",
+            f"Format: {self.metadata.get('format', 'Unknown')} | Codec: {codec}",
+            f"Channels: {self.metadata.get('channels') or 1} | Bit Depth: "
+            f"{bit_depth if bit_depth else 'n/a'} | Size: {self.file_size:.2f} MB",
+            f"Sample Rate: {self.sr} Hz | Duration: {self.format_time(self.duration)}",
+        ])
         
         ax_info.text(0.5, 0.5, info_text, fontsize=8.5, ha='center', va='center',
                     transform=ax_info.transAxes, family='monospace')

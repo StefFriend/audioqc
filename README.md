@@ -1,10 +1,12 @@
 # AudioQC
 
-[![Python](https://img.shields.io/badge/python-3.8+-blue.svg)](https://www.python.org/downloads/)
+[![Tests](https://github.com/StefFriend/audioqc/actions/workflows/ci.yml/badge.svg)](https://github.com/StefFriend/audioqc/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/StefFriend/audioqc)](https://github.com/StefFriend/audioqc/releases/latest)
+[![Python](https://img.shields.io/badge/python-3.9+-blue.svg)](https://www.python.org/downloads/)
 ![License](https://img.shields.io/badge/License-GNU%20GPLv3-green)
-[![Platform](https://img.shields.io/badge/platform-Windows%20|%20macOS%20|%20Linux-lightgrey.svg)](https://github.com/yourusername/foremhash)
+![Platform](https://img.shields.io/badge/platform-Windows%20|%20macOS%20|%20Linux-lightgrey.svg)
 
-*Comprehensive audio measurements (SNR/LUFS/LNR/STI), with **7-page** PDF reports and file-integrity hash.*
+*Forensic audio quality assessment (SNR/LUFS/LNR/STI), with **7-page** PDF reports and SHA-256 file integrity hash.*
 
 ---
 
@@ -12,8 +14,8 @@
 
 * **Universal loader**
 
-  * Native WAV (incl. **A-law/μ-law** via `wave`/`audioop`)
-  * Optional **any format** (MP3, M4A, FLAC, OGG, AAC, WMA…) via `pydub` + **FFmpeg**
+  * WAV/AIFF/FLAC/OGG/Opus/MP3 via `soundfile`, incl. **A-law/μ-law** WAV
+  * **Any other format** FFmpeg can read (M4A/AAC, WMA, AMR, 3GP, CAF…); FFmpeg is bundled in the standalone apps
 * **Robust SNR**
 
   * Adaptive silence detection, trimmed/median estimators, speech-weighted SNR (300–3400 Hz)
@@ -45,138 +47,110 @@
 * **Practical ergonomics**
 
   * Auto mono conversion for multi-channel, metadata display, adjustable DPI, clean layout
-* **GUI Interface (Optional)**
+* **Desktop app and command line**
 
-  * **PyQt5-based** graphical interface for easy file/folder selection
-  * **Batch processing** with progress tracking and real-time logging
-  * **Cross-platform** support (Windows, macOS, Linux)
+  * **PyQt5** interface with drag & drop, batch processing, progress and live log
+  * Standalone **Windows** and **macOS** builds (no Python needed)
+  * Optional **JSON** export of all scalar results for research pipelines
 
 ---
 
-## 🔧 Installation
+## 📥 Download (standalone apps)
 
-### Requirements
+Ready-to-use builds are attached to every [GitHub Release](https://github.com/StefFriend/audioqc/releases/latest).
+FFmpeg is included, so compressed formats work out of the box.
 
-* Python **3.8+**
-* **Core packages**: `numpy`, `scipy`, `matplotlib`
-* **GUI support** (optional): `PyQt5`
-* **Extended formats** (optional): `pydub`, **FFmpeg**; recommended: `soundfile`
+| Platform | File | How to start |
+| --- | --- | --- |
+| Windows 10/11 (x64) | `AudioQC-<version>-windows-x64.zip` | Unzip, run `AudioQC.exe` (command line: `audioqc-cli.exe`) |
+| macOS, Apple Silicon | `AudioQC-<version>-macos-arm64.dmg` | Drag **AudioQC** to Applications |
+| macOS, Intel | `AudioQC-<version>-macos-intel.dmg` | Drag **AudioQC** to Applications |
+
+> **macOS:** the app is not notarised. On first launch right-click it and choose **Open**, or run
+> `xattr -dr com.apple.quarantine /Applications/AudioQC.app`.
+> The command line tool is inside the bundle: `/Applications/AudioQC.app/Contents/MacOS/audioqc-cli`.
+>
+> **Windows:** SmartScreen may warn about an unknown publisher: choose *More info → Run anyway*.
+
+---
+
+## 🔧 Installation from source
+
+Requires Python **3.9+**.
 
 ```bash
-# minimal (WAV only, CLI mode)
-pip install numpy scipy matplotlib
-
-# with GUI support
-pip install numpy scipy matplotlib PyQt5
-
-# full (all formats + GUI)
-pip install numpy scipy matplotlib PyQt5 pydub soundfile
+git clone https://github.com/StefFriend/audioqc.git
+cd audioqc
+pip install ".[all]"          # core + GUI + bundled FFmpeg binary
+# or: pip install .           # core only (WAV/FLAC/OGG/MP3/Opus)
+# or: pip install -r requirements.txt
 ```
 
-**FFmpeg** (required by `pydub` for MP3/M4A/…):
-
-* macOS: `brew install ffmpeg`
-* Ubuntu/Debian: `sudo apt update && sudo apt install ffmpeg`
-* Windows (Chocolatey): `choco install ffmpeg`
-  or download from ffmpeg.org and add `ffmpeg` to PATH.
-
-> 📦 (Optional) `requirements.txt`
->
-> ```
-> numpy
-> scipy
-> matplotlib
-> soundfile  # recommended
-> pydub      # optional (requires FFmpeg)
-> ```
+* `soundfile` (libsndfile) reads WAV, AIFF, FLAC, OGG/Vorbis, Opus and MP3.
+* For M4A/AAC, WMA, AMR, 3GP… AudioQC needs **FFmpeg**: the `ffmpeg` extra (`imageio-ffmpeg`)
+  provides it, otherwise install it system-wide (`brew install ffmpeg`, `sudo apt install ffmpeg`,
+  `winget install ffmpeg`). A specific binary can be set with the `AUDIOQC_FFMPEG` environment variable.
 
 ---
 
 ## ▶️ Usage
 
-### GUI Mode (Recommended)
-
-Launch the graphical interface:
+### Desktop app
 
 ```bash
-python audioqc.py --gui
+audioqc-gui            # or: audioqc --gui  /  python -m audioqc --gui
 ```
 
-The GUI provides:
-* **File Selection**: Browse for single audio files
-* **Folder Selection**: Process entire directories of audio files
-* **Output Directory**: Choose where reports are saved (default: `audioqc_reports`)
-* **DPI Setting**: Adjust PDF quality/resolution
-* **Progress Tracking**: Real-time analysis progress and logging
-* **Batch Processing**: Automatically processes all audio files in a folder
+Choose (or drop) a file or folder, optionally a reports folder (default: `audioqc_reports` next to the
+input), and press **Start Analysis**. Sub-folders and JSON export can be enabled from the options row.
 
-### Command Line Mode
-
-Single file:
+### Command line
 
 ```bash
-python audioqc.py <input-audio-file>
+audioqc recording.wav                       # single file
+audioqc /path/to/case_folder -r             # folder, including sub-folders
+audioqc interview.m4a -o reports/ --dpi 150 --json
+python -m audioqc recording.wav             # without installing the commands
 ```
 
-Process entire folder:
+| Flag | Default | Description |
+| --- | ---: | --- |
+| `input` | — | Audio file or folder to analyse |
+| `-o, --output` | `audioqc_reports` | Output folder for the reports |
+| `--dpi` | `100` | DPI of the PDF figures (higher = sharper, larger file) |
+| `-r, --recursive` | off | Include sub-folders |
+| `--json` | off | Also save scalar results as `<name>_analysis.json` |
+| `-v, --verbose` | off | Show decoder details and tracebacks |
+| `--gui` | — | Open the graphical interface |
+| `--version` | — | Print the version |
 
-```bash
-python audioqc.py /path/to/audio/folder/
+Exit codes: `0` all files processed, `1` nothing processed / error, `2` some files failed.
+
+### Python API
+
+```python
+from audioqc import AudioAnalyzer
+
+analyzer = AudioAnalyzer("recording.wav")
+results = analyzer.analyze()          # full results (arrays included)
+print(analyzer.summary()["sti"])      # scalar results only
+analyzer.save_report("recording_analysis.pdf")
 ```
-
-Specify output folder & DPI:
-
-```bash
-python audioqc.py podcast.mp3 -o reports/ --dpi 120
-```
-
-Command-line options:
-
-| Flag           |           Default | Description                                          |
-| -------------- | ----------------: | ---------------------------------------------------- |
-| `input`        |                 — | Path to audio file or folder to analyze             |
-| `-o, --output` | `audioqc_reports` | Output directory for the PDF report(s)              |
-| `--dpi`        |             `100` | DPI for PDF figures (higher = sharper & larger file) |
-| `--gui`        |                 — | Launch graphical user interface                      |
 
 ### Output
 
-* **Single file**: `audioqc_reports/<filename>_analysis.pdf`
-* **Folder**: Individual PDFs for each audio file found
-* Console shows file paths, sizes, and processing status
-* PDFs include embedded metadata (Title/Author/Subject/Keywords)
-
----
-
-## 🗂 Project Structure
-
-```
-audioqc/
-│
-├── audioqc.py              # Main entry point (CLI + GUI launcher)
-├── gui.py                  # PyQt5 graphical user interface
-├── version.py              # Centralized version management
-├── audio_loader.py         # Universal audio loading (WAV + optional FFmpeg)
-├── snr_analyzer.py         # SNR analysis (global & speech-weighted)
-├── lufs_analyzer.py        # LUFS + LNR (BS.1770-4)
-├── sti_analyzer.py         # STI analysis (IEC 60268-16)
-├── spectral_analyzer.py    # Spectral analysis & stats
-├── report_generator.py     # 7-page PDF report builder
-├── requirements.txt        # Python dependencies
-└── README.md               # This file
-```
+* `<name>_analysis.pdf` for each file (and `<name>_analysis.json` with `--json`).
+  If two inputs share a name (`a.wav`, `a.mp3`) the extension is added to keep both reports.
+* PDF metadata includes title, author (AudioQC version) and the file's SHA-256.
 
 ---
 
 ## 🔊 Supported Audio Formats
 
-**Basic install:**
+* **Always:** WAV (PCM 8/16/24/32-bit, float, A-law, μ-law), AIFF, FLAC, OGG/Vorbis, Opus, MP3
+* **With FFmpeg (bundled in the apps):** M4A/AAC, WMA, AMR, 3GP, CAF and anything else FFmpeg decodes
 
-* WAV (PCM, A-law, μ-law)
-
-**With `pydub` + FFmpeg:**
-
-* MP3, M4A/AAC, OGG/Vorbis, FLAC, WMA, AIFF, **and more**
+Multi-channel files are mixed to mono before analysis.
 
 ---
 
@@ -324,39 +298,78 @@ audioqc/
 
 ---
 
+## 🗂 Project Structure
+
+```
+audioqc/
+├── audioqc/                  # Python package
+│   ├── __main__.py           # python -m audioqc
+│   ├── cli.py                # command line interface
+│   ├── gui.py                # PyQt5 desktop app
+│   ├── analyzer.py           # AudioAnalyzer + batch processing
+│   ├── loader.py             # audio loading (soundfile / FFmpeg / WAV reader)
+│   ├── ffmpeg.py             # FFmpeg discovery and decoding
+│   ├── report.py             # 7-page PDF report
+│   ├── version.py            # version (single source of truth)
+│   ├── metrics/
+│   │   ├── snr.py            # SNR, speech-weighted SNR
+│   │   ├── lufs.py           # LUFS, LRA, true peak, LNR (BS.1770-4)
+│   │   ├── sti.py            # STI (IEC 60268-16)
+│   │   └── spectral.py       # band SNR and spectral statistics
+│   └── resources/icon.png
+├── tests/                    # pytest suite
+├── packaging/                # PyInstaller spec, launchers, icons
+├── .github/workflows/        # CI tests and release builds
+├── pyproject.toml
+├── requirements.txt
+└── CHANGELOG.md
+```
+
+---
+
+## 🧪 Development
+
+```bash
+pip install -e ".[dev]"
+pytest
+```
+
+### Building the standalone apps
+
+Releases are built by GitHub Actions (`.github/workflows/release.yml`):
+
+1. Update `__version__` in `audioqc/version.py` and add a section to `CHANGELOG.md`.
+2. Commit, then tag and push: `git tag v0.6.0 && git push origin v0.6.0`.
+3. The workflow tests, builds Windows and macOS (Apple Silicon + Intel) apps, smoke-tests them and
+   publishes a GitHub Release with the `.zip`/`.dmg` files.
+
+The tag must match `audioqc/version.py`. Builds without a release can be started from
+*Actions → Release → Run workflow*. Local build: `pip install -r requirements.txt pyinstaller`
+then `pyinstaller packaging/audioqc.spec --noconfirm --clean` (output in `dist/`).
+
+---
+
 ## 🎛️ Tips & Tuning
 
-* **File size vs. quality**: Increase `--dpi` for sharper plots; decrease for smaller PDFs.
-* **Silence detection**: Tunable percentile & minimum duration in `detect_silence()`.
-* **Performance**: Very long files benefit from lower DPI and/or reduced spectrogram resolution.
-* **Layout**: Reports save with `bbox_inches='tight'` (adjust in `save_report()` if legends/annotations clip).
+* **File size vs. quality**: increase `--dpi` for sharper plots; decrease for smaller PDFs.
+* **Silence detection**: percentile and minimum duration in `SNRAnalyzer.detect_silence()`.
+* **Performance**: very long files benefit from a lower DPI.
 
 ---
 
 ## 🩺 Troubleshooting
 
-### GUI Issues
-* "**Error launching GUI**" → Install PyQt5: `pip install PyQt5`
-* **GUI doesn't open** → Check Python version (3.8+) and PyQt5 installation
-
-### Audio Processing
-* "**pydub not installed**" / "**Limited to WAV**" → `pip install pydub` and install FFmpeg.
-* "**Could not load audio file**" → Check path & permissions; ensure FFmpeg decodes exotic codecs.
-* **Very high/low SNR/LNR/STI** → Content may be very quiet/dynamic; tweak silence parameters.
-* **Clipped True Peak** → Use a limiter; target ≤ **−1 dBTP**.
-
-### General
-* **PDF issues** → Ensure `matplotlib` is up to date: `pip install --upgrade matplotlib`
-* **No files found in folder** → Check folder contains supported audio formats (WAV, MP3, etc.)
+* **"ffmpeg not found"** → install FFmpeg (see Installation) or use the standalone app.
+* **"Could not load audio file"** → check path and permissions; run with `-v` to see each decoder's error.
+* **GUI does not start from source** → `pip install PyQt5`.
+* **macOS "app is damaged / cannot be opened"** → see the note in *Download*.
+* **Very high/low SNR/LNR/STI** → content may be very quiet or very dynamic; check the silence regions on page 1.
 
 ---
 
 ## 🕰 Version History
 
-* **v0.4**: Added **PyQt5 GUI interface**, **folder processing**, and **centralized version management**
-* **v0.3**: Added **dedicated STI page** and expanded to **7-page** PDF; modular architecture
-* **v0.2**: Added **LNR** metric, improved SNR calculation
-* **v0.1**: Initial release with basic SNR and LUFS
+See [CHANGELOG.md](CHANGELOG.md).
 
 ---
 

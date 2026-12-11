@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+.pytest_cache/
+.venv/
+venv/
+
+# Build output
+build/
+dist/
+*.spec.bak
+
+# AudioQC output
+audioqc_reports/
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

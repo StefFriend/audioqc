@@ -1,0 +1,150 @@
+name: Release
+
+# Builds the standalone Windows and macOS apps.
+#  - Push a tag "vX.Y.Z" (matching audioqc/version.py) -> builds and publishes a GitHub Release.
+#  - "Run workflow" from the Actions tab -> builds only (downloadable workflow artifacts).
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  PYTHON_VERSION: "3.12"
+
+jobs:
+  build:
+    name: Build ${{ matrix.target }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, target: windows-x64 }
+          - { os: macos-15, target: macos-arm64 }        # Apple Silicon
+          - { os: macos-15-intel, target: macos-intel }  # Intel Macs
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Read version
+        id: ver
+        run: |
+          VERSION=$(python -c "import re;print(re.search(r'__version__\s*=\s*\"([^\"]+)\"', open('audioqc/version.py').read()).group(1))")
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_REF" == refs/tags/* && "${GITHUB_REF_NAME#v}" != "$VERSION" ]]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match audioqc/version.py ($VERSION)"
+            exit 1
+          fi
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller pytest
+
+      - name: Run tests
+        run: pytest -q
+
+      - name: Build with PyInstaller
+        run: pyinstaller packaging/audioqc.spec --noconfirm --clean
+
+      - name: Smoke test (frozen CLI, WAV and M4A via bundled ffmpeg)
+        run: |
+          python - <<'PY'
+          import numpy as np, soundfile as sf
+          sr = 16000
+          t = np.arange(4 * sr) / sr
+          x = 0.3 * np.sin(2 * np.pi * 440 * t) * (0.5 + 0.5 * np.sin(2 * np.pi * 3 * t))
+          x += 0.01 * np.random.default_rng(0).standard_normal(t.size)
+          sf.write("smoke.wav", x, sr)
+          PY
+          FFMPEG=$(python -c "import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())")
+          "$FFMPEG" -y -loglevel error -i smoke.wav -c:a aac -b:a 64k smoke.m4a
+          if [[ "$RUNNER_OS" == "Windows" ]]; then CLI=dist/AudioQC/audioqc-cli.exe; else CLI=dist/AudioQC.app/Contents/MacOS/audioqc-cli; fi
+          # make sure the bundled ffmpeg is used, not one on PATH
+          SAFE_PATH="/usr/bin:/bin:/c/Windows/system32:/c/Windows"
+          env PATH="$SAFE_PATH" "$CLI" --version
+          env PATH="$SAFE_PATH" "$CLI" smoke.wav -o smoke_wav --json
+          env PATH="$SAFE_PATH" "$CLI" smoke.m4a -o smoke_m4a --json
+          test -s smoke_wav/smoke_analysis.pdf
+          test -s smoke_m4a/smoke_analysis.pdf
+          grep -q '"decoder": "ffmpeg"' smoke_m4a/smoke_analysis.json
+          cat smoke_m4a/smoke_analysis.json
+
+      - name: Package (Windows)
+        if: runner.os == 'Windows'
+        run: |
+          NAME="AudioQC-${{ steps.ver.outputs.version }}-${{ matrix.target }}"
+          cp README.md LICENSE dist/AudioQC/
+          (cd dist && 7z a -tzip "../$NAME.zip" AudioQC > /dev/null)
+          echo "ASSET=$NAME.zip" >> "$GITHUB_ENV"
+
+      - name: Package (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          NAME="AudioQC-${{ steps.ver.outputs.version }}-${{ matrix.target }}"
+          mkdir -p dmg
+          cp -R dist/AudioQC.app dmg/
+          ln -s /Applications dmg/Applications
+          for i in 1 2 3; do
+            hdiutil create -volname "AudioQC ${{ steps.ver.outputs.version }}" -srcfolder dmg -ov -format UDZO "$NAME.dmg" && break
+            echo "hdiutil failed, retrying..."; sleep 10
+          done
+          test -s "$NAME.dmg"
+          echo "ASSET=$NAME.dmg" >> "$GITHUB_ENV"
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: ${{ matrix.target }}
+          path: ${{ env.ASSET }}
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/download-artifact@v7
+        with:
+          path: assets
+          merge-multiple: true
+
+      - name: Release notes
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          # section of CHANGELOG.md for this version
+          awk -v v="$VERSION" '
+            $0 ~ "^## \\[?v?" v "[]]?( |$)" {on=1; next}
+            on && /^## / {exit}
+            on {print}
+          ' CHANGELOG.md > notes.md
+          cat >> notes.md <<'EOF2'
+
+          ### Downloads
+          - **Windows**: `AudioQC-*-windows-x64.zip` - unzip and run `AudioQC.exe` (command line: `audioqc-cli.exe`).
+          - **macOS Apple Silicon**: `AudioQC-*-macos-arm64.dmg` - **Intel Macs**: `AudioQC-*-macos-intel.dmg`.
+            Drag AudioQC to Applications. The app is not notarised: on first launch right-click it and choose *Open*
+            (or run `xattr -dr com.apple.quarantine /Applications/AudioQC.app`).
+          FFmpeg is included, so M4A/AAC/WMA/AMR files work out of the box.
+          EOF2
+          cat notes.md
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          name: AudioQC ${{ github.ref_name }}
+          body_path: notes.md
+          files: assets/*
+          fail_on_unmatched_files: true

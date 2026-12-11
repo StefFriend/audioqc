@@ -1,3 +1,9 @@
+"""
+STI Analyzer Module for AudioQC
+Speech Transmission Index (IEC 60268-16 modulation-transfer approach),
+following Costantini, Paoloni & Todisco, AES 39th Int. Conf. (2010).
+"""
+
 import numpy as np
 import math
 from scipy.signal import butter, sosfilt

@@ -1,17 +1,11 @@
-# AudioQC Requirements
-# Core dependencies
-numpy>=1.19.0
-scipy>=1.5.0
-matplotlib>=3.3.0
-soundfile>=0.10.0
+# AudioQC runtime dependencies (see pyproject.toml for the extras)
+numpy>=1.21
+scipy>=1.7
+matplotlib>=3.5
+soundfile>=0.12
 
-# Optional but recommended for full format support
-pydub>=0.24.0
+# Optional: graphical interface
+PyQt5>=5.15
 
-# GUI dependencies (optional)
-PyQt5>=5.15.0
-
-# For pydub to work with various formats, you also need ffmpeg:
-# - Windows: Download from https://ffmpeg.org/download.html
-# - macOS: brew install ffmpeg
-# - Linux: sudo apt-get install ffmpeg (Ubuntu/Debian) or equivalent
+# Optional: FFmpeg binary for M4A/AAC/WMA/AMR (alternatively install ffmpeg system-wide)
+imageio-ffmpeg>=0.4.9
