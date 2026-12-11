@@ -2,7 +2,7 @@
 
 [![Tests](https://github.com/StefFriend/audioqc/actions/workflows/ci.yml/badge.svg)](https://github.com/StefFriend/audioqc/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/StefFriend/audioqc)](https://github.com/StefFriend/audioqc/releases/latest)
-[![Python](https://img.shields.io/badge/python-3.9+-blue.svg)](https://www.python.org/downloads/)
+[![Python](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
 ![License](https://img.shields.io/badge/License-GNU%20GPLv3-green)
 ![Platform](https://img.shields.io/badge/platform-Windows%20|%20macOS%20|%20Linux-lightgrey.svg)
 
@@ -76,7 +76,7 @@ FFmpeg is included, so compressed formats work out of the box.
 
 ## 🔧 Installation from source
 
-Requires Python **3.9+**.
+Requires Python **3.10+**.
 
 ```bash
 git clone https://github.com/StefFriend/audioqc.git
