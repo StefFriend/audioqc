@@ -373,7 +373,16 @@ See [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
+## 👤 Author
+
+**Stefano Antonio Amico** – DIEEI, University of Catania  
+GitHub: [@StefFriend](https://github.com/StefFriend)
+
+---
+
 ## 📜 License
+
+Copyright (C) 2025-2026 Stefano Antonio Amico
 
 This project is licensed under the GNU General Public License v3.0 — see the [LICENSE](LICENSE) file for details.
 
