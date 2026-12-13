@@ -108,19 +108,57 @@ jobs:
           name: ${{ matrix.target }}
           path: ${{ env.ASSET }}
           if-no-files-found: error
+          retention-days: 1
 
-  release:
-    name: Publish GitHub Release
+  sign-windows:
+    name: Sign Windows package
     needs: build
     if: startsWith(github.ref, 'refs/tags/v')
-    runs-on: ubuntu-latest
+    # Self-hosted runner on the author's PC, with SimplySign Desktop logged in
+    runs-on: [self-hosted, Windows, codesign]
+    defaults:
+      run:
+        shell: powershell
     steps:
       - uses: actions/checkout@v6
 
       - uses: actions/download-artifact@v7
         with:
+          name: windows-x64
+          path: ${{ runner.temp }}/unsigned
+
+      - name: Sign AudioQC.exe and audioqc-cli.exe
+        run: |
+          $zip = Get-ChildItem "$env:RUNNER_TEMP\unsigned\*.zip" | Select-Object -First 1
+          & .\packaging\sign-windows.ps1 -Zip $zip.FullName -OutDir "$env:RUNNER_TEMP\signed" `
+            -Files "AudioQC\AudioQC.exe", "AudioQC\audioqc-cli.exe"
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: windows-x64-signed
+          path: ${{ runner.temp }}/signed/*
+          if-no-files-found: error
+          retention-days: 1
+
+  release:
+    name: Publish GitHub Release
+    needs: [build, sign-windows]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      # macOS packages from the build job, Windows package signed on the codesign runner
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: macos-*
           path: assets
           merge-multiple: true
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: windows-x64-signed
+          path: assets
 
       - name: Release notes
         run: |
