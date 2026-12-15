@@ -51,9 +51,21 @@ foreach ($f in $Files) {
 
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 $dest = Join-Path (Resolve-Path $OutDir).Path (Split-Path $Zip -Leaf)
-$top = Get-ChildItem -LiteralPath $work | Select-Object -ExpandProperty Name
-& tar.exe -a -c -f $dest -C $work @top
-if ($LASTEXITCODE -ne 0) { throw "Could not create the signed zip" }
+if (Test-Path -LiteralPath $dest) { Remove-Item -LiteralPath $dest -Force }
+# .NET zip writer (forward-slash entry names, same layout as the original zip: AudioQC\...)
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+[System.IO.Compression.ZipFile]::CreateFromDirectory(
+    $work, $dest, [System.IO.Compression.CompressionLevel]::Optimal, $false)
+if (-not (Test-Path -LiteralPath $dest)) { throw "Could not create the signed zip" }
+
+# Check that the signed executables are really inside the new zip
+$zipCheck = [System.IO.Compression.ZipFile]::OpenRead($dest)
+try {
+    $names = $zipCheck.Entries | ForEach-Object { $_.FullName -replace '\\', '/' }
+    foreach ($f in $Files) {
+        if (($f -replace '\\', '/') -notin $names) { throw "Signed zip is missing $f" }
+    }
+} finally { $zipCheck.Dispose() }
 
 Remove-Item -Recurse -Force -LiteralPath $work
 Write-Host "Signed package: $dest"
