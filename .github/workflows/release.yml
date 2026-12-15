@@ -5,7 +5,8 @@ name: Release
 #  - "Run workflow" from the Actions tab:
 #      Publish unticked -> builds only (downloadable workflow artifacts, unsigned);
 #      Publish ticked   -> builds, signs and publishes release vX.Y.Z (version from audioqc/version.py),
-#                          creating the tag on the selected commit.
+#                          creating the tag on the selected commit. If that release already exists,
+#                          tick "Replace" too to update its files and notes (the tag is not moved).
 # The Windows package is signed on the self-hosted "codesign" runner (SimplySign must be open).
 
 on:
@@ -15,6 +16,10 @@ on:
     inputs:
       publish:
         description: "Publish a GitHub Release (tag vX.Y.Z from audioqc/version.py)"
+        type: boolean
+        default: false
+      replace:
+        description: "If the release already exists, replace its files and notes"
         type: boolean
         default: false
 
@@ -165,10 +170,13 @@ jobs:
           VERSION=$(python3 -c "import re;print(re.search(r'__version__\s*=\s*\"([^\"]+)\"', open('audioqc/version.py').read()).group(1))")
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
-          # A manual run must not overwrite an existing release
+          # A manual run overwrites an existing release only when "Replace" is ticked
           if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]] && gh release view "v$VERSION" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
-            echo "::error::Release v$VERSION already exists: bump audioqc/version.py first"
-            exit 1
+            if [[ "${{ inputs.replace }}" != "true" ]]; then
+              echo "::error::Release v$VERSION already exists: bump audioqc/version.py or tick Replace"
+              exit 1
+            fi
+            echo "Release v$VERSION exists: its files and notes will be replaced"
           fi
 
       # macOS packages from the build job, Windows package signed on the codesign runner
@@ -212,3 +220,4 @@ jobs:
           body_path: notes.md
           files: assets/*
           fail_on_unmatched_files: true
+          overwrite_files: true

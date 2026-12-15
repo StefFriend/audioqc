@@ -345,7 +345,8 @@ Releases are built by GitHub Actions (`.github/workflows/release.yml`):
 
 The tag must match `audioqc/version.py`. Alternatively, publish from the web: *Actions → Release →
 Run workflow* with **Publish** ticked creates the tag `vX.Y.Z` from `audioqc/version.py` on the selected
-branch. Without *Publish* the workflow only builds (unsigned workflow artifacts).
+branch; tick **Replace** as well to rebuild an existing release (its files and notes are replaced,
+the tag stays where it is). Without *Publish* the workflow only builds (unsigned workflow artifacts).
 
 The Windows executables are signed on a self-hosted runner labelled `codesign` (the author's PC with the
 code signing certificate): the release waits until that runner is online.
