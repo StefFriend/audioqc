@@ -66,6 +66,21 @@ def ffmpeg_available():
     return find_ffmpeg() is not None
 
 
+def ffmpeg_version():
+    """First line of ``ffmpeg -version`` (e.g. "ffmpeg version 7.1"), or ``None``."""
+    exe = find_ffmpeg()
+    if exe is None:
+        return None
+    try:
+        proc = subprocess.run([exe, "-hide_banner", "-version"], stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE, check=False, timeout=10,
+                              **_subprocess_kwargs())
+        line = proc.stdout.decode("utf-8", errors="replace").splitlines()[0]
+        return " ".join(line.split()[:3])
+    except Exception:
+        return None
+
+
 def _subprocess_kwargs():
     """Hide the console window that would flash up on Windows GUI builds."""
     if os.name == "nt":

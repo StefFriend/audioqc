@@ -1,13 +1,27 @@
 name: Release
 
 # Builds the standalone Windows and macOS apps.
-#  - Push a tag "vX.Y.Z" (matching audioqc/version.py) -> builds and publishes a GitHub Release.
-#  - "Run workflow" from the Actions tab -> builds only (downloadable workflow artifacts).
+#  - Push a tag "vX.Y.Z" (matching audioqc/version.py) -> builds, signs and publishes a GitHub Release.
+#  - "Run workflow" from the Actions tab:
+#      Publish unticked -> builds only (downloadable workflow artifacts, unsigned);
+#      Publish ticked   -> builds, signs and publishes release vX.Y.Z (version from audioqc/version.py),
+#                          creating the tag on the selected commit. If that release already exists,
+#                          tick "Replace" too to update its files and notes (the tag is not moved).
+# The Windows package is signed on the self-hosted "codesign" runner (SimplySign must be open).
 
 on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish a GitHub Release (tag vX.Y.Z from audioqc/version.py)"
+        type: boolean
+        default: false
+      replace:
+        description: "If the release already exists, replace its files and notes"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -113,7 +127,7 @@ jobs:
   sign-windows:
     name: Sign Windows package
     needs: build
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') || inputs.publish
     # Self-hosted runner on the author's PC, with SimplySign Desktop logged in
     runs-on: [self-hosted, Windows, codesign]
     defaults:
@@ -143,10 +157,27 @@ jobs:
   release:
     name: Publish GitHub Release
     needs: [build, sign-windows]
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') || inputs.publish
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
+
+      - name: Version and tag
+        id: ver
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=$(python3 -c "import re;print(re.search(r'__version__\s*=\s*\"([^\"]+)\"', open('audioqc/version.py').read()).group(1))")
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
+          # A manual run overwrites an existing release only when "Replace" is ticked
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]] && gh release view "v$VERSION" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            if [[ "${{ inputs.replace }}" != "true" ]]; then
+              echo "::error::Release v$VERSION already exists: bump audioqc/version.py or tick Replace"
+              exit 1
+            fi
+            echo "Release v$VERSION exists: its files and notes will be replaced"
+          fi
 
       # macOS packages from the build job, Windows package signed on the codesign runner
       - uses: actions/download-artifact@v7
@@ -162,7 +193,7 @@ jobs:
 
       - name: Release notes
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"
+          VERSION="${{ steps.ver.outputs.version }}"
           # section of CHANGELOG.md for this version
           awk -v v="$VERSION" '
             $0 ~ "^## \\[?v?" v "[]]?( |$)" {on=1; next}
@@ -173,6 +204,7 @@ jobs:
 
           ### Downloads
           - **Windows**: `AudioQC-*-windows-x64.zip` - unzip and run `AudioQC.exe` (command line: `audioqc-cli.exe`).
+            Both executables are digitally signed by Stefano Antonio Amico.
           - **macOS Apple Silicon**: `AudioQC-*-macos-arm64.dmg` - **Intel Macs**: `AudioQC-*-macos-intel.dmg`.
             Drag AudioQC to Applications. The app is not notarised: on first launch right-click it and choose *Open*
             (or run `xattr -dr com.apple.quarantine /Applications/AudioQC.app`).
@@ -182,7 +214,10 @@ jobs:
 
       - uses: softprops/action-gh-release@v2
         with:
-          name: AudioQC ${{ github.ref_name }}
+          tag_name: ${{ steps.ver.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: AudioQC ${{ steps.ver.outputs.tag }}
           body_path: notes.md
           files: assets/*
           fail_on_unmatched_files: true
+          overwrite_files: true
