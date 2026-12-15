@@ -5,16 +5,18 @@ import os
 import sys
 
 from PyQt5.QtCore import QObject, QThread, QUrl, Qt, pyqtSignal
-from PyQt5.QtGui import QDesktopServices, QFont, QIcon
+from PyQt5.QtGui import QDesktopServices, QFont, QIcon, QPixmap
 from PyQt5.QtWidgets import (
     QApplication, QCheckBox, QFileDialog, QFrame, QGridLayout, QHBoxLayout,
     QLabel, QLineEdit, QMessageBox, QProgressBar, QPushButton, QSpinBox,
-    QTextEdit, QVBoxLayout, QWidget,
+    QTextEdit, QToolButton, QVBoxLayout, QWidget,
 )
 
 from .analyzer import AUDIO_EXTENSIONS, process_input_path
-from .ffmpeg import ffmpeg_available
-from .version import __full_name__
+from .ffmpeg import ffmpeg_available, ffmpeg_version, find_ffmpeg
+from .version import (
+    __affiliation__, __author__, __copyright__, __full_name__, __license__, __url__,
+)
 
 log = logging.getLogger("audioqc")
 
@@ -92,10 +94,27 @@ class AudioQCGUI(QWidget):
         self.resize(680, 560)
         layout = QVBoxLayout()
 
+        header = QHBoxLayout()
         title = QLabel(__full_name__)
         title.setFont(QFont("Arial", 16, QFont.Bold))
         title.setAlignment(Qt.AlignCenter)
-        layout.addWidget(title)
+        self.btn_info = QToolButton()
+        self.btn_info.setText("i")
+        self.btn_info.setToolTip("About AudioQC")
+        self.btn_info.setCursor(Qt.PointingHandCursor)
+        self.btn_info.setFixedSize(28, 28)
+        self.btn_info.setStyleSheet(
+            "QToolButton { border: 2px solid #1e3a5f; border-radius: 14px; color: #1e3a5f;"
+            " font: bold italic 14px 'Georgia'; background: transparent; }"
+            "QToolButton:hover { background: #1e3a5f; color: white; }")
+        self.btn_info.clicked.connect(self.show_about)
+        # spacer of the same width keeps the title centred
+        spacer = QWidget()
+        spacer.setFixedSize(28, 28)
+        header.addWidget(spacer)
+        header.addWidget(title, stretch=1)
+        header.addWidget(self.btn_info)
+        layout.addLayout(header)
 
         subtitle = QLabel("SNR · LUFS · LNR · STI · SHA-256 — PDF reports")
         subtitle.setAlignment(Qt.AlignCenter)
@@ -280,6 +299,35 @@ class AudioQCGUI(QWidget):
         path = self.output_path.text().strip()
         if path and os.path.isdir(path):
             QDesktopServices.openUrl(QUrl.fromLocalFile(os.path.abspath(path)))
+
+    def about_text(self):
+        ff_exe = find_ffmpeg()
+        ff = (f"{ffmpeg_version() or 'available'}<br><small>{ff_exe}</small>"
+              if ff_exe else "not found (M4A/AAC/WMA/AMR cannot be read)")
+        return (
+            f"<h2>{__full_name__}</h2>"
+            "<p>Forensic audio quality assessment: SNR, speech-weighted SNR, LUFS, "
+            "LNR, STI and spectral statistics, with PDF reports and SHA-256 file hashing.</p>"
+            f"<p><b>Author:</b> {__author__}<br>{__affiliation__}</p>"
+            f"<p><b>Repository:</b> <a href='{__url__}'>{__url__.replace('https://', '')}</a></p>"
+            f"<p><b>FFmpeg:</b> {ff}</p>"
+            f"<p><small>{__copyright__}<br>Licensed under the {__license__}.</small></p>"
+        )
+
+    def show_about(self):
+        box = QMessageBox(self)
+        box.setWindowTitle("About AudioQC")
+        box.setTextFormat(Qt.RichText)
+        box.setTextInteractionFlags(Qt.TextBrowserInteraction)
+        box.setText(self.about_text())
+        if os.path.isfile(ICON_PATH):
+            box.setIconPixmap(QPixmap(ICON_PATH).scaled(
+                72, 72, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+        box.setStyleSheet("QLabel { min-width: 400px; }")
+        box.setStandardButtons(QMessageBox.Close)
+        for label in box.findChildren(QLabel):
+            label.setOpenExternalLinks(True)
+        box.exec_()
 
     def log_message(self, message):
         self.log_output.append(message)

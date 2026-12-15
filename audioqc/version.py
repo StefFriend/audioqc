@@ -1,5 +1,10 @@
 """AudioQC version information (single source of truth)."""
 
-__version__ = "0.6.0"
+__version__ = "0.6.1"
 __app_name__ = "AudioQC"
 __full_name__ = f"{__app_name__} v{__version__}"
+__author__ = "Stefano Antonio Amico"
+__affiliation__ = "DIEEI, University of Catania"
+__copyright__ = "Copyright (C) 2025-2026 Stefano Antonio Amico"
+__license__ = "GNU General Public License v3.0"
+__url__ = "https://github.com/StefFriend/audioqc"

@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.6.1] - 2026-12-15
+
+### Added
+- "i" button in the desktop app showing version, author, repository link, licence and the FFmpeg in use.
+
+### Changed
+- The Windows executables (`AudioQC.exe`, `audioqc-cli.exe`) are signed with the author's code signing
+  certificate, with an RFC 3161 timestamp.
+- Releases can also be published from *Actions → Release → Run workflow* with *Publish* ticked.
+- Minimum Python version is 3.10.
+
 ## [0.6.0] - 2026-12-11
 
 ### Added
